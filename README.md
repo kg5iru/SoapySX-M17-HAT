@@ -160,6 +160,12 @@ sudo SoapySDRUtil --probe="driver=sx,board=m17"
 See [the SoapySX support notes](docs/SOAPYSX.md) for board behavior and
 override arguments.
 
+## Radxa Cubie A7Z
+
+The same HATs work on the Radxa Cubie A7Z (Allwinner A733) with a
+board-specific overlay instead of the Raspberry Pi configuration. See
+[Radxa Cubie A7Z](docs/RADXA_CUBIE_A7Z.md).
+
 ## Configure and run seven channels
 
 Copy the example and enter your licensed station values and locally authorized

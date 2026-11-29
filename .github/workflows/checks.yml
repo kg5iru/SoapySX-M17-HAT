@@ -29,7 +29,13 @@ jobs:
           cmake -S sxxcvr/SoapySX -B sxxcvr/SoapySX/build \
             -DINSTALL_PIPEWIRE_CONF=OFF
           cmake --build sxxcvr/SoapySX/build --parallel 2
-          make -C sxxcvr/dts overlays
+          make -C sxxcvr/dts overlays cubie-a7z-overlays
 
       - name: Build MMDVM-Multi
         run: make -C MMDVM-Multi -j2
+
+      - name: Build MMDVM-IQ
+        run: make -C MMDVM-IQ -j2
+
+      - name: Build MMDVM-Host
+        run: make -C MMDVM-Host -j2
