@@ -62,9 +62,25 @@ them can still be overridden with the arguments listed in
 [the SoapySX notes](SOAPYSX.md), plus `reset_gpiochip`, `rx_gpio`,
 `rx_gpiochip`, `tx_gpio` and `tx_gpiochip`.
 
+## Header I/O supply
+
+GPIO bank D, which carries SPI1 on the header, is powered by the AXP8191
+`dc1sw1` 3.3 V switch. The vendor device tree does not tie that regulator to
+the pin controller, so the kernel switches it off as unused about 30 seconds
+after boot. After that every SPI read returns `0x00` and the bank D pins read
+low even with pull-ups enabled. The Cubie A7Z overlays mark `dc1sw1` as
+`regulator-always-on`. To check it on a running board:
+
+```sh
+for r in /sys/class/regulator/regulator.*; do echo "$(cat $r/name) $(cat $r/state 2>/dev/null)"; done | grep dc1sw1
+```
+
 ## Status
 
-The overlays apply cleanly to the Cubie A7Z device tree of the Radxa
-5.15 BSP kernel, and all programs build for arm64. They have not yet been
-tested with a HAT on a Cubie A7Z: check SPI, I2S and the RF switch lines
-with the debugging tools before transmitting.
+The overlays apply to the Cubie A7Z device tree of the vendor 6.6 kernel
+(`6.6.98-vendor-sun60iw2`, Armbian). With the M17 Project HAT on a Cubie A7Z,
+the SX1255 answers on SPI (RegVersion `0x11`) and, after SoapySX
+initialization with the 32 MHz reference, reports PLL status `0x7`
+(oscillator ready, RX and TX PLLs locked). I2S streaming and the RF switch
+lines are not yet verified: check them with the debugging tools before
+transmitting.
