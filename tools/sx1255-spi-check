@@ -49,7 +49,7 @@ def read_wiring(key):
         return None
 
 
-def find_line(spec):
+def find_line(spec, required=True):
     """Return (chip_path, offset) for 'NAME' or 'gpiochipN:OFFSET'."""
     if ":" in spec:
         chip, offset = spec.split(":", 1)
@@ -74,6 +74,8 @@ def find_line(spec):
                     return path, offset
         finally:
             os.close(fd)
+    if not required:
+        return None
     raise SystemExit(f"error: no GPIO line named {spec}")
 
 
@@ -131,20 +133,32 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--spi", default=read_wiring("spi") or "/dev/spidev1.0")
-    ap.add_argument("--reset", default=read_wiring("reset_gpio"),
-                    help="reset line: name (PIN_22) or gpiochipN:OFFSET")
+    ap.add_argument("--reset", default=None,
+                    help="reset line: name (PIN_22) or gpiochipN:OFFSET "
+                         "(default: from the device tree)")
     ap.add_argument("--no-reset", action="store_true", help="do not touch the reset line")
     ap.add_argument("--speed", type=int, default=1000000, help="SPI clock in Hz")
     args = ap.parse_args()
 
     reset = None
     if not args.no_reset:
-        if not args.reset:
+        found = None
+        if args.reset:
+            found = find_line(args.reset)
+        else:
+            # Same order as SoapySX: line name first, then chip and offset.
+            name = read_wiring("reset_line")
+            if name:
+                found = find_line(name, required=False)
+                args.reset = name
+            number = read_wiring("reset_gpio")
+            if not found and number:
+                chip = read_wiring("reset_gpiochip") or "gpiochip0"
+                args.reset = number if not number.isdigit() else f"{chip}:{number}"
+                found = find_line(args.reset)
+        if not found:
             raise SystemExit("error: no reset line in device tree; pass --reset or --no-reset")
-        if args.reset.isdigit():
-            chip = read_wiring("reset_gpiochip") or "gpiochip0"
-            args.reset = f"{chip}:{args.reset}"
-        chip, offset = find_line(args.reset)
+        chip, offset = found
         print(f"reset: {args.reset} -> {chip} line {offset}")
         try:
             reset = ResetLine(chip, offset)
@@ -155,6 +169,21 @@ def main():
         time.sleep(0.001)
         reset.set(0)
         time.sleep(0.005)
+
+    # Cubie A7Z: GPIO bank D (SPI1) is powered by the AXP8191 dc1sw1 switch.
+    for reg in glob.glob("/sys/class/regulator/regulator.*"):
+        try:
+            with open(os.path.join(reg, "name")) as f:
+                name = f.read().strip()
+            if "dc1sw1" not in name:
+                continue
+            with open(os.path.join(reg, "state")) as f:
+                state = f.read().strip()
+        except OSError:
+            continue
+        print(f"supply: {name} {state}")
+        if state != "enabled":
+            print("warning: header GPIO bank D supply is off; SPI will read 0x00")
 
     try:
         spi = Spi(args.spi, args.speed)

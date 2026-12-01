@@ -27,7 +27,7 @@ is the SXceiver 1.0 wiring.
 | I2S BCLK / LRCK / DIN / DOUT | 12 / 35 / 38 / 40 | PB5 / PB6 / PB8 / PB7 (I2S0) |
 | SPI MOSI / MISO / SCLK / CE0 | 19 / 21 / 23 / 24 | PD12 / PD13 / PD11 / PD10 (SPI1, `/dev/spidev1.0`) |
 | Reset (SXceiver, Z32IT) | 29 | PB2 (`gpiochip0` line 34) |
-| Reset (M17 HAT) | 22 | PL5 (line name `PIN_22`, found by name on the R_PIO gpiochip) |
+| Reset (M17 HAT) | 22 | PL5 (line name `PIN_22` if the device tree has it, else `gpiochip1` line 5) |
 | TX / RX switch, SXceiver 1.1+ | 15 / 16 | PL7 (`gpiochip1` 7) / PJ24 (`gpiochip0` 312) |
 | TX / RX switch, SXceiver 1.0, Z32IT | 32 / 33 | PM5 (`gpiochip1` 37) / PM3 (`gpiochip1` 35) |
 
@@ -57,8 +57,9 @@ the SXceiver overlays it:
 
 - uses soft chip select on SPI1, so CS0 stays low for a whole SX1255
   register burst;
-- names the reset line `PIN_22` (from the A7Z board device tree) instead of
-  a gpiochip number;
+- keeps the `dc1sw1` header supply on (see [Header I/O supply](#header-i-o-supply));
+- names the reset line `PIN_22` (from the Radxa BSP board device tree), with
+  `gpiochip1` line 5 as the fallback when no line has that name;
 - relies on SoapySX driving RST push-pull with the pull-down on, because
   the M17 HAT has no pull resistor on RST.
 
@@ -89,9 +90,25 @@ them can still be overridden with the arguments listed in
 [the SoapySX notes](SOAPYSX.md), plus `reset_gpiochip`, `rx_gpio`,
 `rx_gpiochip`, `tx_gpio` and `tx_gpiochip`.
 
+## Header I/O supply
+
+GPIO bank D, which carries SPI1 on the header, is powered by the AXP8191
+`dc1sw1` 3.3 V switch. The vendor device tree does not tie that regulator to
+the pin controller, so the kernel switches it off as unused about 30 seconds
+after boot. After that every SPI read returns `0x00` and the bank D pins read
+low even with pull-ups enabled. The Cubie A7Z overlays mark `dc1sw1` as
+`regulator-always-on`. To check it on a running board:
+
+```sh
+for r in /sys/class/regulator/regulator.*; do echo "$(cat $r/name) $(cat $r/state 2>/dev/null)"; done | grep dc1sw1
+```
+
 ## Status
 
-The overlays apply cleanly to the Cubie A7Z device tree of the Radxa
-5.15 BSP kernel, and all programs build for arm64. They have not yet been
-tested with a HAT on a Cubie A7Z: check SPI, I2S and the RF switch lines
-with the debugging tools before transmitting.
+The overlays apply to the Cubie A7Z device tree of the vendor 6.6 kernel
+(`6.6.98-vendor-sun60iw2`, Armbian). With the M17 Project HAT on a Cubie A7Z,
+the SX1255 answers on SPI (RegVersion `0x11`) and, after SoapySX
+initialization with the 32 MHz reference, reports PLL status `0x7`
+(oscillator ready, RX and TX PLLs locked). I2S streaming and the RF switch
+lines are not yet verified: check them with the debugging tools before
+transmitting.
