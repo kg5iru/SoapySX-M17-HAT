@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Check that the SX1255 answers on SPI, without SoapySX or extra packages.
+
+Steps:
+  1. Pulse the SX1255 reset line (active high) and then hold it low.
+  2. Read RegVersion (0x07).
+  3. Write two test patterns to RegFrfhRx (0x01), read each back, and
+     restore the original value.
+
+By default it reads the SPI device and reset line from the
+/sx1255-hat-wiring device-tree node that the Cubie A7Z overlays add.
+Stop SoapySX users (MMDVM services) first: the reset line can only have
+one owner.
+
+Exit status: 0 if the read-back matches, 1 if not, 2 on a setup error.
+"""
+
+import argparse
+import ctypes
+import fcntl
+import glob
+import os
+import struct
+import sys
+import time
+
+WIRING = "/proc/device-tree/sx1255-hat-wiring"
+
+
+def _ioc(direction, typ, nr, size):
+    return (direction << 30) | (size << 16) | (typ << 8) | nr
+
+
+GPIO_GET_CHIPINFO_IOCTL = _ioc(2, 0xB4, 0x01, 68)
+GPIO_GET_LINEINFO_IOCTL = _ioc(3, 0xB4, 0x02, 72)
+GPIO_GET_LINEHANDLE_IOCTL = _ioc(3, 0xB4, 0x03, 364)
+GPIOHANDLE_SET_LINE_VALUES_IOCTL = _ioc(3, 0xB4, 0x09, 64)
+GPIOHANDLE_REQUEST_OUTPUT = 1 << 1
+GPIOHANDLE_REQUEST_BIAS_PULL_DOWN = 1 << 6
+SPI_IOC_MESSAGE_1 = _ioc(1, ord("k"), 0, 32)
+
+
+def read_wiring(key):
+    try:
+        with open(os.path.join(WIRING, key), "rb") as f:
+            return f.read().split(b"\0", 1)[0].decode()
+    except OSError:
+        return None
+
+
+def find_line(spec, required=True):
+    """Return (chip_path, offset) for 'NAME' or 'gpiochipN:OFFSET'."""
+    if ":" in spec:
+        chip, offset = spec.split(":", 1)
+        if "/" not in chip:
+            chip = "/dev/" + chip
+        return chip, int(offset, 0)
+    for path in sorted(glob.glob("/dev/gpiochip*")):
+        try:
+            fd = os.open(path, os.O_RDONLY)
+        except OSError:
+            continue
+        try:
+            info = bytearray(68)
+            fcntl.ioctl(fd, GPIO_GET_CHIPINFO_IOCTL, info)
+            lines = struct.unpack_from("I", info, 64)[0]
+            for offset in range(lines):
+                li = bytearray(72)
+                struct.pack_into("I", li, 0, offset)
+                fcntl.ioctl(fd, GPIO_GET_LINEINFO_IOCTL, li)
+                name = li[8:40].split(b"\0", 1)[0].decode(errors="replace")
+                if name == spec:
+                    return path, offset
+        finally:
+            os.close(fd)
+    if not required:
+        return None
+    raise SystemExit(f"error: no GPIO line named {spec}")
+
+
+class ResetLine:
+    def __init__(self, chip, offset):
+        req = bytearray(364)
+        struct.pack_into("I", req, 0, offset)
+        struct.pack_into("I", req, 256,
+                         GPIOHANDLE_REQUEST_OUTPUT | GPIOHANDLE_REQUEST_BIAS_PULL_DOWN)
+        req[260] = 0
+        req[324:324 + 16] = b"sx1255-spi-check"
+        struct.pack_into("I", req, 356, 1)
+        fd = os.open(chip, os.O_RDONLY)
+        try:
+            try:
+                fcntl.ioctl(fd, GPIO_GET_LINEHANDLE_IOCTL, req)
+            except OSError:
+                # Kernels without bias support in the GPIO uAPI.
+                struct.pack_into("I", req, 256, GPIOHANDLE_REQUEST_OUTPUT)
+                fcntl.ioctl(fd, GPIO_GET_LINEHANDLE_IOCTL, req)
+        finally:
+            os.close(fd)
+        self.fd = struct.unpack_from("i", req, 360)[0]
+
+    def set(self, value):
+        data = bytearray(64)
+        data[0] = 1 if value else 0
+        fcntl.ioctl(self.fd, GPIOHANDLE_SET_LINE_VALUES_IOCTL, data)
+
+    def close(self):
+        os.close(self.fd)
+
+
+class Spi:
+    def __init__(self, path, speed):
+        self.fd = os.open(path, os.O_RDWR)
+        self.speed = speed
+
+    def xfer(self, data):
+        tx = ctypes.create_string_buffer(bytes(data), len(data))
+        rx = ctypes.create_string_buffer(len(data))
+        msg = struct.pack("QQIIHBBBBBB", ctypes.addressof(tx), ctypes.addressof(rx),
+                          len(data), self.speed, 0, 8, 0, 0, 0, 0, 0)
+        fcntl.ioctl(self.fd, SPI_IOC_MESSAGE_1, bytearray(msg))
+        return rx.raw
+
+    def read(self, reg):
+        return self.xfer([reg & 0x7F, 0])[1]
+
+    def write(self, reg, value):
+        self.xfer([reg | 0x80, value])
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--spi", default=read_wiring("spi") or "/dev/spidev1.0")
+    ap.add_argument("--reset", default=None,
+                    help="reset line: name (PIN_22) or gpiochipN:OFFSET "
+                         "(default: from the device tree)")
+    ap.add_argument("--no-reset", action="store_true", help="do not touch the reset line")
+    ap.add_argument("--speed", type=int, default=1000000, help="SPI clock in Hz")
+    args = ap.parse_args()
+
+    reset = None
+    if not args.no_reset:
+        found = None
+        if args.reset:
+            found = find_line(args.reset)
+        else:
+            # Same order as SoapySX: line name first, then chip and offset.
+            name = read_wiring("reset_line")
+            if name:
+                found = find_line(name, required=False)
+                args.reset = name
+            number = read_wiring("reset_gpio")
+            if not found and number:
+                chip = read_wiring("reset_gpiochip") or "gpiochip0"
+                args.reset = number if not number.isdigit() else f"{chip}:{number}"
+                found = find_line(args.reset)
+        if not found:
+            raise SystemExit("error: no reset line in device tree; pass --reset or --no-reset")
+        chip, offset = found
+        print(f"reset: {args.reset} -> {chip} line {offset}")
+        try:
+            reset = ResetLine(chip, offset)
+        except OSError as e:
+            print(f"error: cannot request reset line ({e}); is SoapySX running?")
+            return 2
+        reset.set(1)
+        time.sleep(0.001)
+        reset.set(0)
+        time.sleep(0.005)
+
+    # Cubie A7Z: GPIO bank D (SPI1) is powered by the AXP8191 dc1sw1 switch.
+    for reg in glob.glob("/sys/class/regulator/regulator.*"):
+        try:
+            with open(os.path.join(reg, "name")) as f:
+                name = f.read().strip()
+            if "dc1sw1" not in name:
+                continue
+            with open(os.path.join(reg, "state")) as f:
+                state = f.read().strip()
+        except OSError:
+            continue
+        print(f"supply: {name} {state}")
+        if state != "enabled":
+            print("warning: header GPIO bank D supply is off; SPI will read 0x00")
+
+    try:
+        spi = Spi(args.spi, args.speed)
+    except OSError as e:
+        print(f"error: cannot open {args.spi}: {e}")
+        return 2
+    print(f"spi:   {args.spi} at {args.speed} Hz")
+
+    version = spi.read(0x07)
+    print(f"RegVersion (0x07) = 0x{version:02x}")
+
+    original = spi.read(0x01)
+    ok = True
+    for pattern in (0x55, 0xAA):
+        spi.write(0x01, pattern)
+        got = spi.read(0x01)
+        print(f"RegFrfhRx write 0x{pattern:02x} read 0x{got:02x}")
+        ok &= got == pattern
+    spi.write(0x01, original)
+
+    if reset:
+        reset.close()
+
+    if ok:
+        print("PASS: SX1255 register write/read-back works")
+        return 0
+    if version in (0x00, 0xFF):
+        print("FAIL: MISO stuck at 0x%02x. Check that the overlay is loaded, the HAT is "
+              "seated, and the SX1255 is out of reset (pin 22 low)." % version)
+    else:
+        print("FAIL: read-back mismatch. SPI wiring or chip-select timing problem.")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

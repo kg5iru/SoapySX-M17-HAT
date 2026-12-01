@@ -27,7 +27,7 @@ is the SXceiver 1.0 wiring.
 | I2S BCLK / LRCK / DIN / DOUT | 12 / 35 / 38 / 40 | PB5 / PB6 / PB8 / PB7 (I2S0) |
 | SPI MOSI / MISO / SCLK / CE0 | 19 / 21 / 23 / 24 | PD12 / PD13 / PD11 / PD10 (SPI1, `/dev/spidev1.0`) |
 | Reset (SXceiver, Z32IT) | 29 | PB2 (`gpiochip0` line 34) |
-| Reset (M17 HAT) | 22 | PL5 (`gpiochip1` line 5) |
+| Reset (M17 HAT) | 22 | PL5 (line name `PIN_22` if the device tree has it, else `gpiochip1` line 5) |
 | TX / RX switch, SXceiver 1.1+ | 15 / 16 | PL7 (`gpiochip1` 7) / PJ24 (`gpiochip0` 312) |
 | TX / RX switch, SXceiver 1.0, Z32IT | 32 / 33 | PM5 (`gpiochip1` 37) / PM3 (`gpiochip1` 35) |
 
@@ -47,7 +47,34 @@ sudo reboot
 Only one `sx1255_*cubie_a7z` overlay may be enabled. Do not edit
 `/boot/firmware/config.txt`; it does not exist on Radxa OS.
 
+## M17 HAT overlay
+
+`sx1255_m17_cubie_a7z` is written for this board and HAT only and does not
+share the SXceiver overlays' wiring file. Its pin table, taken from the
+HAT's KiCad netlist, is at the top of
+[the overlay source](../sxxcvr/dts/sx1255_m17_cubie_a7z.dts). It:
+
+- uses soft chip select on SPI1, so CS0 stays low for a whole SX1255
+  register burst;
+- keeps the `dc1sw1` header supply on (see [Header I/O supply](#header-i-o-supply));
+- names the reset line `PIN_22` (from the Radxa BSP board device tree), with
+  `gpiochip1` line 5 as the fallback when no line has that name;
+- relies on SoapySX driving RST push-pull with the pull-down on, because
+  the M17 HAT has no pull resistor on RST.
+
+Do not enable rsetup's "Enable spidev on SPI1" or "Enable I2S0" overlays
+with it.
+
 ## Verify
+
+Check the SX1255 register interface first, with MMDVM services stopped:
+
+```sh
+sudo ./tools/sx1255-spi-check
+```
+
+It pulses reset, reads RegVersion (0x07), and writes and reads back a test
+pattern in RegFrfhRx (0x01). `PASS` means SPI and reset work. Then:
 
 ```sh
 ls /proc/device-tree/sx1255-hat-wiring

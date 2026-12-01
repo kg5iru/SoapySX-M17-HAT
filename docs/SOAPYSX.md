@@ -24,7 +24,10 @@ SoapySDRUtil --probe="driver=sx,board=m17"
 ```
 
 Supported overrides are `spi`, `gpiochip`, `reset_gpio`, `alsa_card`,
-`alsa_rx`, `alsa_tx`, and `master_clock`. For example:
+`alsa_rx`, `alsa_tx`, and `master_clock`. `reset_gpio`, `rx_gpio` and
+`tx_gpio` take either a line offset on their gpiochip or a line name from
+the board device tree (for example `reset_gpio=PIN_22` on the Cubie A7Z),
+which also selects the gpiochip. For example:
 
 ```sh
 SoapySDRUtil --probe="driver=sx,board=m17,alsa_card=0"
