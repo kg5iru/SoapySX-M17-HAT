@@ -37,6 +37,12 @@ gain 0 dB. On the test installation, simultaneous DMR and M17 transmissions
 decoded at 0.0% and 0.2% BER respectively. These are starting points, not
 universal calibration values.
 
+At TX DAC 0 / MIXER 0 the SX1255 carrier (LO leakage) is stronger than the
+wanted signal. MMDVM-Multi keeps it between channels, but it is still
+transmitted. On a Radxa Cubie A7Z, DAC 0 / MIXER 28 put the carrier about
+14 dB below a test tone with -53 dB intermodulation. See
+[TX carrier and TX gain](docs/TEST_RESULTS.md#tx-carrier-and-tx-gain-radxa-cubie-a7z).
+
 ## Clone and build
 
 ```sh
