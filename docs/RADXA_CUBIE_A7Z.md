@@ -52,8 +52,7 @@ Only one `sx1255_*cubie_a7z` overlay may be enabled. Do not edit
 `sx1255_m17_cubie_a7z` is written for this board and HAT only and does not
 share the SXceiver overlays' wiring file. Its pin table, taken from the
 HAT's KiCad netlist, is at the top of
-[the overlay source](../sxxcvr/dts/sx1255_m17_cubie_a7z.dts). Compared with
-the SXceiver overlays it:
+[the overlay source](../sxxcvr/dts/sx1255_m17_cubie_a7z.dts). It:
 
 - uses soft chip select on SPI1, so CS0 stays low for a whole SX1255
   register burst;
