@@ -174,8 +174,12 @@ board-specific overlay instead of the Raspberry Pi configuration. See
 
 ## Configure and run seven channels
 
-Copy the example and enter your licensed station values and locally authorized
-frequencies:
+All seven channels are configured from one file, `config/site.ini`. Copy
+[`config/site.example.ini`](config/site.example.ini) and enter your licensed
+station values and locally authorized channel 1 frequencies; the other six
+channels follow at fixed 25 kHz offsets. Every key, the channel and port plan,
+and the generated files are described in the
+[seven-channel configuration reference](docs/SEVEN_CHANNEL.md#configuration-reference).
 
 Set `sample_rate=250000` for a 32 MHz reference, including the M17 Project
 HAT. Set `sample_rate=300000` when the SXceiver profile detects a 38.4 MHz
