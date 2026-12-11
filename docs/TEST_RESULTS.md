@@ -67,7 +67,9 @@ Conclusions:
   gives lower intermodulation.
 - DAC 0 / MIXER 28 is a reasonable balance for multi-channel use, where
   intermodulation lands on other channels and the carrier lands between
-  them. DAC 0 / MIXER 30 gives 1.6 dB less carrier at -45 dB IMD3.
+  them, and is the default in `config/site.example.ini` and the
+  MMDVM-Multi template. DAC 0 / MIXER 30 gives 1.6 dB less carrier at
+  -45 dB IMD3.
 
 Adding a DC offset to the TX samples reduced the carrier by only 2-4 dB,
 both over the air and through the SX1255 RF loopback; the reason is not
