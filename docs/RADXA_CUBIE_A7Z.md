@@ -102,6 +102,9 @@ low even with pull-ups enabled. The Cubie A7Z overlays mark `dc1sw1` as
 for r in /sys/class/regulator/regulator.*; do echo "$(cat $r/name) $(cat $r/state 2>/dev/null)"; done | grep dc1sw1
 ```
 
+[SPI reads return 0x00](CUBIE_A7Z_SPI_READS_ZERO.md) explains how this was
+diagnosed and what the overlay changes.
+
 ## Status
 
 The overlays apply to the Cubie A7Z device tree of the vendor 6.6 kernel
