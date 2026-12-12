@@ -324,7 +324,11 @@ def main() -> int:
 
     def launch(name: str, command: list[str]) -> None:
         log_path = args.run_dir / f"{name}.log"
-        log_handle = log_path.open("wb")
+        # Start each run with an empty log, but write in append mode so
+        # logrotate's copytruncate can truncate it without leaving the
+        # program writing at its old offset (a sparse file of the old size).
+        log_path.write_bytes(b"")
+        log_handle = log_path.open("ab")
         process = subprocess.Popen(
             command,
             cwd=Path(command[0]).parent,
