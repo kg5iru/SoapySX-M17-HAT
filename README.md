@@ -30,18 +30,18 @@ physical HAT:
 Do not install or load the M17 Project overlay for an SXceiver or a Z32IT
 LittlePA/BigPA.
 
-The current tested full-duplex alignment for the M17 Project HAT uses explicit
-RX `LNA=12` dB and `PGA=18` dB stages, with TX `DAC=0` dB and `MIXER=0` dB.
-This is equivalent to the previously tested aggregate RX gain 30 dB and TX
-gain 0 dB. On the test installation, simultaneous DMR and M17 transmissions
-decoded at 0.0% and 0.2% BER respectively. These are starting points, not
-universal calibration values.
-
-At TX DAC 0 / MIXER 0 the SX1255 carrier (LO leakage) is stronger than the
-wanted signal. MMDVM-Multi keeps it between channels, but it is still
-transmitted. On a Radxa Cubie A7Z, DAC 0 / MIXER 28 put the carrier about
-14 dB below a test tone with -53 dB intermodulation. See
+The default TX setting for the M17 Project HAT is `DAC=0` dB and
+`MIXER=28` dB, with RX `LNA=12` dB and `PGA=18` dB. At DAC 0 / MIXER 0 the
+SX1255 carrier (LO leakage) is stronger than the wanted signal; on a Radxa
+Cubie A7Z, DAC 0 / MIXER 28 put it about 14 dB below a test tone with
+-53 dB intermodulation. MMDVM-Multi tunes the LO 12.5 kHz below channel 1,
+so the carrier falls between channels, but it is still transmitted. See
 [TX carrier and TX gain](docs/TEST_RESULTS.md#tx-carrier-and-tx-gain-radxa-cubie-a7z).
+
+The earlier full-duplex alignment used TX DAC 0 / MIXER 0. With it,
+simultaneous DMR and M17 transmissions decoded at 0.0% and 0.2% BER
+respectively on the test installation. These are starting points, not
+universal calibration values.
 
 ## Clone and build
 
